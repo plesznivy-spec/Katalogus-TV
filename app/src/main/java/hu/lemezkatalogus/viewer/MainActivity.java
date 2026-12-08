@@ -1,0 +1,127 @@
+package hu.lemezkatalogus.viewer;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.UiModeManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.*;
+import android.widget.Toast;
+import java.io.*;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    private static final String PAGE = "https://appassets.androidplatform.net/index.html";
+    private static final int PICK = 792;
+    private WebView web;
+    private ValueCallback<Uri[]> pending;
+    private boolean tv;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        tv = ((UiModeManager)getSystemService(UI_MODE_SERVICE)).getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setFocusable(true); web.setFocusableInTouchMode(true);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if ("https".equals(uri.getScheme()) &&
+                    "appassets.androidplatform.net".equals(uri.getHost()) &&
+                    "/index.html".equals(uri.getPath()) &&
+                    "GET".equals(request.getMethod())) {
+                    try { return new WebResourceResponse("text/html","UTF-8",getAssets().open("index.html")); }
+                    catch (IOException ex) { return denied(); }
+                }
+                // No external network resources. Content URIs are handled by the platform file chooser.
+                return "content".equals(uri.getScheme()) ? null : denied();
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u=request.getUrl();
+                return !("https".equals(u.getScheme()) &&
+                         "appassets.androidplatform.net".equals(u.getHost()) &&
+                         "/index.html".equals(u.getPath()));
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params){
+                finishPick(null); pending=callback;
+                if(tv){
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Adatbázis helye")
+                        .setItems(new String[]{"Rendszer fájlválasztó / USB","Alkalmazás helyi mappája"},(d,i)->{if(i==0)openSystem();else openLocal();})
+                        .setOnCancelListener(d->finishPick(null)).show();
+                } else openSystem();
+                return true;
+            }
+        });
+        web.requestFocus();
+        web.loadUrl(PAGE+(tv?"?tv=1":""));
+    }
+
+    private WebResourceResponse denied(){
+        return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),
+            new ByteArrayInputStream(new byte[0]));
+    }
+    private void finishPick(Uri uri){
+        if(pending!=null){ValueCallback<Uri[]> cb=pending;pending=null;cb.onReceiveValue(uri==null?null:new Uri[]{uri});}
+    }
+    private void openSystem(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {startActivityForResult(i,PICK);}
+        catch(ActivityNotFoundException e){
+            Intent alt=new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+            alt.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try{startActivityForResult(alt,PICK);}
+            catch(ActivityNotFoundException none){
+                Toast.makeText(this,"A TV-n nincs rendszer fájlválasztó.",Toast.LENGTH_LONG).show();openLocal();
+            }
+        }
+    }
+    private void openLocal(){
+        ArrayList<File> files=new ArrayList<>();
+        for(File dir:getExternalFilesDirs(null)){
+            if(dir==null)continue;
+            File[] entries=dir.listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(asdb|db|sqlite|sqlite3)$"));
+            if(entries!=null)Collections.addAll(files,entries);
+        }
+        files.sort(Comparator.comparing(File::getName,String.CASE_INSENSITIVE_ORDER));
+        if(files.isEmpty()){
+            File d=getExternalFilesDir(null);
+            new AlertDialog.Builder(this).setTitle("Nincs helyi adatbázis")
+                .setMessage("Másolj egy .asdb fájlt az alkalmazás saját mappájába, majd nyisd meg újra:\n"+(d==null?"A tárhely nem érhető el":d.getAbsolutePath()))
+                .setPositiveButton("OK",(x,y)->finishPick(null)).setOnCancelListener(x->finishPick(null)).show();return;
+        }
+        String[] labels=new String[files.size()];
+        for(int j=0;j<labels.length;j++)labels[j]=files.get(j).getName()+" ("+files.get(j).length()/1024+" KiB)";
+        new AlertDialog.Builder(this).setTitle("Helyi katalógus").setItems(labels,(d,n)->{
+            Uri uri=CatalogFileProvider.uriFor(this,files.get(n));finishPick(uri);
+        }).setOnCancelListener(d->finishPick(null)).show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK)return;
+        Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+        if(uri!=null&&!"content".equals(uri.getScheme()))uri=null;
+        finishPick(uri);
+    }
+    @Override public void onBackPressed(){
+        web.evaluateJavascript("typeof window.catalogBack==='function' && window.catalogBack()",r->{
+            if(!"true".equals(r))super.onBackPressed();
+        });
+    }
+    @Override protected void onDestroy(){finishPick(null);web.destroy();super.onDestroy();}
+}

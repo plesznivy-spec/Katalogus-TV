@@ -1,0 +1,78 @@
+LEMEZKATALÓGUS – Google TV / Android TV
+=====================================
+
+Ez teljes Android Studio-forrásprojekt, NEM lefordított APK.
+A program az eredeti MOVIES.html módosított, közös offline felületét
+csomagolja WebView-ba, beépített fájlválasztó kezeléssel.
+Az alkalmazás nem kér INTERNET engedélyt.
+
+APK KÉSZÍTÉSE WINDOWS / MAC / LINUX SZÁMÍTÓGÉPEN
+1. Telepítsd az Android Studio programot (https://developer.android.com/studio).
+2. Csomagold ki a ZIP-et, és nyisd meg az Android Studio-ban a mappát,
+   amelyikben a settings.gradle és a build.gradle található.
+3. Szükséges: JDK 17, Android SDK Platform 35, Android SDK Build Tools,
+   Gradle 8.9, Android Gradle Plugin 8.7.3.
+   Első Gradle-szinkronhoz internet szükséges. Ha a Studio Gradle
+   konfigurációt kér, válaszd a telepített Gradle 8.9-et.
+4. Build → Build Bundle(s) / APK(s) → Build APK(s) (a menü elnevezése
+   Studio-verziótól függően eltérhet).
+   Alternatíva a projektmappában, telepített Gradle 8.9-cel:
+     gradle assembleDebug
+5. A debug APK helye:
+     app/build/outputs/apk/debug/app-debug.apk
+   Az Android Studio a debug csomagot automatikusan aláírja.
+   Magáncélú, kézi telepítéshez ez is használható.
+
+GOOGLE TV-RE TELEPÍTÉS
+1. Másold az APK-t a TV-re, például USB-ről vagy megbízható fájlkezelővel.
+2. Engedélyezd az adott fájlkezelő számára az ismeretlen alkalmazások
+   telepítését, és telepítsd az APK-t. A TV és az Android-verzió menüi
+   eltérhetnek.
+   Alternatív megoldás: a TV fejlesztői/ADB beállításainak engedélyezése,
+   csatlakozás az Android SDK platform-tools adb eszközével, majd:
+     adb install -r app/build/outputs/apk/debug/app-debug.apk
+3. Az alkalmazás „Lemezkatalógus” néven jelenik meg a Google TV
+   alkalmazáslistájában.
+
+ADATBÁZIS MEGNYITÁSA
+- A TV távirányítójával indítsd el az alkalmazást.
+- Adatbázis kiválasztása → Rendszer fájlválasztó / USB.
+- Válaszd ki a helyi .asdb fájlt, ha a TV rendszere látja.
+  Egyes TV-k nem tartalmaznak rendszerfájlválasztót.
+- Tartalék: „Alkalmazás helyi mappája”. Ez az alkalmazás saját külső
+  fájlmappájában lévő .asdb/.db/.sqlite/.sqlite3 fájlokat listázza,
+  és a tényleges mappaútvonalat megmutatja, ha üres.
+  Ha az adott TV fájlkezelője vagy ADB engedi, másolj oda .asdb fájlt.
+  Belső megosztott tárhelyen az útvonal jellemzően:
+     /sdcard/Android/data/hu.lemezkatalogus.viewer/files/
+  Példa (csatlakoztatott TV, a mappa az alkalmazás indításával létrejött):
+     adb push "MOVIES 2026.asdb" /sdcard/Android/data/hu.lemezkatalogus.viewer/files/
+  Az útvonal és a másolási jogosultság Android-verziónként eltérhet.
+  A rendszer által felkínált USB-eszközök saját alkalmazásmappái is
+  megjelenhetnek a tartalék listában.
+- A megnyitott adatbázis helyi másolatát automatikusan megjegyzi, ha
+  a WebView tárolója rendelkezésre áll.
+
+TÁVIRÁNYÍTÓ
+Fel/le/jobbra/balra: fókusz mozgatása; narancssárga keret mutatja.
+OK: kiválasztás, mappa megnyitása, rekord részletei, kereső billentyűzet.
+Vissza: rekordrészletek bezárása, könyvtárszint visszalépése,
+        másik nézetből keresésre váltás, majd kilépés.
+TV nézet gomb: nagyobb megjelenítés ki- vagy bekapcsolása.
+Táblázatban balra/jobbra: vízszintes görgetés, OK: teljes sor megjelenítése.
+
+ADATVÉDELEM ÉS KORLÁTOK
+- A fájl helyben kerül megnyitásra. Az eredeti .asdb nem módosul.
+- A szinkronizációt csak kézzel, a friss fájl átmásolásával végezd.
+- Mindig őrizd meg az eredeti .asdb-t; az alkalmazás adatainak törlése
+  eltávolítja a gyorsítótár másolatát.
+- WAL módhoz külön WAL-fájl nincs támogatva. Másolás előtt zárd be a
+  Windows-os Archive Systemet; teljes adatbázist másolj át.
+- Két konkrét adatbázis teljes beolvasása a SQLite eredményével
+  ellenőrizve: Test_DiskDatabase.asdb (11 179 rekord), MOVIES 2026.asdb
+  (100 684 rekord). A BLOB mezők csak méretjelölést kapnak; ezek a
+  tesztelt fájlokban nem okoztak eltérést.
+- Android SDK/Gradle nélkül a projektet nem lehetett itt lefordítani,
+  így az APK fordítása és a fizikai Google TV távirányítós, USB-s és
+  natív fájlválasztó tesztje még hátravan. A HTML-adatkezelés tesztelt.
+- Az adatbázisok nincsenek a projektbe beépítve.
