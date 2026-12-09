@@ -87,8 +87,8 @@ body.tv{font-family:Arial,sans-serif;font-size:23px}
 body.tv .it{min-height:72px;padding:12px;gap:8px 16px}
 body.tv .btn,body.tv .tabs button,body.tv input[type=search],body.tv select,body.tv .seg button{min-height:58px;font-size:21px}
 body.tv .sub,body.tv .loc,body.tv .rt,body.tv .info,body.tv .det,body.tv table,body.tv #status{font-size:18px}
-body.tv :focus,body.tv .btn:focus-within{outline:4px solid #e9a52d!important;outline-offset:3px;background-color:var(--soft)}
-body.tv .btn.pri:focus{background:#c1121f}
+body.remote :focus,body.remote .btn:focus-within{outline:4px solid #e9a52d!important;outline-offset:3px;background-color:var(--soft)}
+body.remote .btn.pri:focus{background:#c1121f}
 body.tv .tabs{padding:6px}
 #tvToggle{min-height:44px}
 #backUp{margin:8px 0}
@@ -133,7 +133,7 @@ body.tv .tabs{padding:6px}
       <button role="tab" data-v="map">Beállítás</button>
     </nav>
     <div class="view" id="v-search">
-      <input id="q" type="search" placeholder="Fájl vagy mappa neve…" autocomplete="off" enterkeyhint="search" aria-label="Keresés a fájlnevekben">
+      <input id="q" type="search" inputmode="search" placeholder="Fájl vagy mappa neve…" autocomplete="off" enterkeyhint="search" aria-label="Keresés a fájlnevekben">
       <div class="seg" id="qf" role="group" aria-label="Találatok szűrése"><button data-f="all" aria-pressed="true">Mind</button><button data-f="file" aria-pressed="false">Csak fájlok</button><button data-f="dir" aria-pressed="false">Csak mappák</button></div>
       <p id="qinfo" class="info mut"></p>
       <ul id="qres" class="list"></ul>
@@ -147,7 +147,7 @@ body.tv .tabs{padding:6px}
     </div>
     <div class="view" id="v-tables" hidden>
       <p class="info mut">Az adatbázis összes táblája nyers formában, ahogy az Archive System tárolja.</p>
-      <div class="row"><select id="tsel" aria-label="Tábla"></select><input id="tq" type="search" placeholder="Szűrés a sorokban…" aria-label="Szűrés a sorokban"></div>
+      <div class="row"><select id="tsel" aria-label="Tábla"></select><input id="tq" type="search" inputmode="search" enterkeyhint="search" placeholder="Szűrés a sorokban…" aria-label="Szűrés a sorokban"></div>
       <p id="tinfo" class="info mut"></p>
       <div class="scroll" tabindex="0" data-table-scroll aria-label="Táblázat, vízszintesen görgethető"><table id="tbl"></table></div>
       <button id="tmore" class="btn more" hidden>Mutass többet</button>
@@ -523,7 +523,7 @@ let cur = { type: 'top' }, bshown = PAGE;
 function browseTo(c, focusNode) {
   if ((c.type === 'disc' && !c.d) || (c.type === 'node' && !c.nd)) c = { type: 'top' };
   cur = c; bshown = PAGE; showView('browse'); renderBrowse(focusNode);
-  if (document.body.classList.contains('tv')) requestAnimationFrame(() => focusTV(focusNode ? $('blist').querySelector('[data-i=+focusNode.i+]') : $('blist').querySelector('button') || $('backUp')));
+  if (remoteNavigation()) requestAnimationFrame(() => focusTV(focusNode ? $('blist').querySelector('[data-i="'+focusNode.i+'"]') : $('blist').querySelector('button') || $('backUp')));
 }
 function currentItems() {
   if (cur.type === 'node') return { list: sortCh(cur.nd.ch) };
@@ -719,7 +719,7 @@ async function handleFile(f) {
   S.map = MAP; S.mapV = MAPV; S.mapAt = STORED && MAP === STORED.map ? STORED.at : S.at;
   await save(S);
   if (wal) setMsg($('msg').textContent + ' Az adatbázis WAL módú: a legutóbbi változások hiányozhatnak. Zárd be az Archive Systemet, készíts teljes mentést, és nyisd meg újra.', 'warn');
-  } finally { BUSY=false; document.querySelectorAll('.pick').forEach(b=>b.disabled=false); if(document.body.classList.contains('tv')) focusTV($('app').hidden?$('pickStart'):$('blist').querySelector('button')||$('upl')); }
+  } finally { BUSY=false; document.querySelectorAll('.pick').forEach(b=>b.disabled=false); if(remoteNavigation()) focusTV($('app').hidden?$('pickStart'):$('blist').querySelector('button')||$('upl')); }
 }
 async function start() {
   BUSY=true;
@@ -730,7 +730,7 @@ async function start() {
     if(cached&&Array.isArray(cached.tables)){
       try{SAVED=true;load(cached,chooseMap(cached,STORED));setMsg('A készüléken tárolt helyi másolat.','ok');}catch(e){SAVED=false;showEmpty();setMsg('Válaszd ki újra az adatbázist.','warn');}
     }else{showEmpty();setMsg('');}
-  } finally {BUSY=false;if(document.body.classList.contains('tv'))focusTV($('app').hidden?$('pickStart'):$('blist').querySelector('button')||$('upl'));}
+  } finally {BUSY=false;if(remoteNavigation())focusTV($('app').hidden?$('pickStart'):$('blist').querySelector('button')||$('upl'));}
 }
 /* ---------- events ---------- */
 for(const b of document.querySelectorAll('.pick')) b.addEventListener('click',()=>{if(!BUSY)$('fileInput').click();});
@@ -738,7 +738,7 @@ $('fileInput').addEventListener('change',e=>{handleFile(e.target.files[0]);e.tar
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) handleFile(f); });
-$('app').querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'browse') browseTo({ type: 'top' }); else showView(b.dataset.v); });
+$('app').querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'browse') browseTo({ type: 'top' }); else { showView(b.dataset.v); if(b.dataset.v==='search' && mobileAndroid) activateSearch($('q')); } });
 $('q').addEventListener('input', () => { clearTimeout(qtimer); qtimer = setTimeout(runSearch, 160); });
 $('qres').addEventListener('click', onListClick);
 $('qf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; qf = b.dataset.f; for (const x of $('qf').children) x.setAttribute('aria-pressed', String(x === b)); runSearch(); });
@@ -785,7 +785,7 @@ function upLevel(){
     const nd=cur.nd,p=nd.par&&!nd.par.drive?nd.par:null;
     browseTo(p?{type:'node',nd:p}:nd.k?{type:'disc',d:nd.k}:{type:CAT.discs.length?'loose':'top'});
   }else browseTo({type:'top'});
-  if(document.body.classList.contains('tv'))requestAnimationFrame(()=>focusTV(previous.type==='node'?$('blist').querySelector('[data-i="'+previous.nd.i+'"]'):previous.type==='disc'?$('blist').querySelector('[data-k="'+previous.d.i+'"]'):$('blist').querySelector('[data-loose]')));
+  if(remoteNavigation())requestAnimationFrame(()=>focusTV(previous.type==='node'?$('blist').querySelector('[data-i="'+previous.nd.i+'"]'):previous.type==='disc'?$('blist').querySelector('[data-k="'+previous.d.i+'"]'):$('blist').querySelector('[data-loose]')));
   return true;
 }
 $('backUp').addEventListener('click',upLevel);
@@ -814,16 +814,40 @@ function applyTheme(dark,save){
 }
 applyTheme(darkMode,false);
 themeButton.addEventListener('click',()=>applyTheme(!darkMode,true));
-let television = /android tv|google tv|smart-tv|aft|shield/i.test(navigator.userAgent)||new URLSearchParams(location.search).get('tv')==='1';
-try{if(localStorage.getItem('lk-tv')!==null&&!new URLSearchParams(location.search).has('tv'))television=localStorage.getItem('lk-tv')==='1';}catch(e){}
-function setTV(v){television=v;document.body.classList.toggle('tv',v);$('tvToggle').setAttribute('aria-pressed',String(v));$('tvToggle').textContent=v?'TV nézet: be':'TV nézet';try{localStorage.setItem('lk-tv',v?'1':'0');}catch(e){}}
-setTV(television);
-$('tvToggle').addEventListener('click',()=>setTV(!television));
+// A készüléktípus a navigációt, a mentett választás csak a megjelenítést határozza meg.
+const deviceParam = new URLSearchParams(location.search).get('tv');
+const nativeAndroid = deviceParam==='0' || deviceParam==='1';
+const isTVDevice = nativeAndroid ? deviceParam==='1' : /android tv|google tv|smart-tv|aft|shield/i.test(navigator.userAgent);
+const mobileAndroid = nativeAndroid && !isTVDevice;
+let television = isTVDevice;
+try { const stored=localStorage.getItem('lk-tv'); if(stored==='0'||stored==='1')television=stored==='1'; } catch(e) {}
+function remoteNavigation(){return nativeAndroid ? isTVDevice : television;}
+function setTV(v,save){
+  television=v;
+  document.body.classList.toggle('tv',v);
+  document.body.classList.toggle('remote',remoteNavigation());
+  $('tvToggle').setAttribute('aria-pressed',String(v));
+  $('tvToggle').textContent=v?'TV nézet: be':'TV nézet: ki';
+  if(save){try{localStorage.setItem('lk-tv',v?'1':'0');}catch(e){}}
+}
+setTV(television,false);
+$('tvToggle').addEventListener('click',()=>setTV(!television,true));
+
+// Mobilon a felhasználó érintésére fókuszáljuk a valódi HTML beviteli mezőt.
+// A helyi Android-híd külön is kéri a rendszer billentyűzetének megjelenítését.
+function activateSearch(input){
+  if(!mobileAndroid || input.closest('[hidden]'))return;
+  input.focus();
+  try{window.CatalogKeyboard?.show();}catch(e){}
+}
+for(const input of [$('q'),$('tq')]){
+  input.addEventListener('click',()=>activateSearch(input));
+}
 function options(){
   return [...(dialog.open?dialog:document).querySelectorAll('button:not([disabled]),input[type=search],select:not([disabled]),[data-record],[data-table-scroll]')].filter(el=>el.getClientRects().length&&!el.closest('[hidden]'));
 }
 document.addEventListener('keydown',e=>{
-  if(!television)return;
+  if(!remoteNavigation())return;
   if(e.key==='Escape'||e.key==='BrowserBack'||e.key==='GoBack'){if(back())e.preventDefault();return;}
   const key=e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key))return;
   const current=document.activeElement;
@@ -847,11 +871,11 @@ document.addEventListener('keydown',e=>{
 });
 // Restore focus when a paginated list or settings form redraws its controls.
 document.addEventListener('click',e=>{
-  if(!television)return;const b=e.target.closest('button');if(!b)return;
+  if(!remoteNavigation())return;const b=e.target.closest('button');if(!b)return;
   const list={qmore:'qres',bmore:'blist',tmore:'tbl'}[b.id];
   if(list)requestAnimationFrame(()=>{if(b.hidden)focusTV($(list).querySelector('button:last-of-type,tbody tr:last-child'));});
 });
-$('mapf').addEventListener('change',e=>{if(television&&e.target.id)requestAnimationFrame(()=>focusTV($(e.target.id)));});
+$('mapf').addEventListener('change',e=>{if(remoteNavigation()&&e.target.id)requestAnimationFrame(()=>focusTV($(e.target.id)));});
 start();
 }
 </script>

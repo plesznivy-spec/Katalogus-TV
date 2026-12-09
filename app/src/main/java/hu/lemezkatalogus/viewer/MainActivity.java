@@ -6,6 +6,7 @@ import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.view.inputmethod.InputMethodManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
@@ -34,6 +35,8 @@ public class MainActivity extends Activity {
         settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setFocusable(true); web.setFocusableInTouchMode(true);
+        // Only the bundled, offline page can load here. The bridge exposes only an IME request.
+        if(!tv) web.addJavascriptInterface(new KeyboardBridge(), "CatalogKeyboard");
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -67,7 +70,27 @@ public class MainActivity extends Activity {
             }
         });
         web.requestFocus();
-        web.loadUrl(PAGE+(tv?"?tv=1":""));
+        web.loadUrl(PAGE+(tv?"?tv=1":"?tv=0"));
+    }
+
+    public final class KeyboardBridge {
+        @JavascriptInterface public void show() {
+            runOnUiThread(() -> {
+                if(isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                web.requestFocus();
+                // Wait for Chromium to connect the focused HTML editor to Android's IME.
+                web.postDelayed(() -> {
+                    if(isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                    web.evaluateJavascript(
+                        "document.activeElement && (document.activeElement.id==='q' || document.activeElement.id==='tq')",
+                        result -> {
+                            if(!"true".equals(result) || isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                            InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                            if(imm!=null) imm.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
+                        });
+                }, 100);
+            });
+        }
     }
 
     private WebResourceResponse denied(){
