@@ -7,6 +7,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
@@ -20,11 +23,36 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> pending;
     private boolean tv;
+    private int keyboardRequest;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         tv = ((UiModeManager)getSystemService(UI_MODE_SERVICE)).getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
-        web = new WebView(this);
+        web = new WebView(this) {
+            @Override public InputConnection onCreateInputConnection(EditorInfo attrs) {
+                InputConnection connection=super.onCreateInputConnection(attrs);
+                if(connection==null || attrs.inputType==0) return connection;
+                // The only text editors in the bundled page are search and table filter.
+                return new InputConnectionWrapper(connection,false) {
+                    @Override public boolean performEditorAction(int action) {
+                        if(action==EditorInfo.IME_ACTION_SEARCH || action==EditorInfo.IME_ACTION_DONE
+                            || action==EditorInfo.IME_ACTION_GO || action==EditorInfo.IME_ACTION_UNSPECIFIED) {
+                            finishComposingText();
+                            MainActivity.this.runOnUiThread(() -> {
+                                final int request=keyboardRequest;
+                                web.postDelayed(() -> {
+                                    if(request==keyboardRequest && !isFinishing() && !isDestroyed() && web.hasWindowFocus()) {
+                                        web.evaluateJavascript("typeof window.catalogFinishSearch==='function' && window.catalogFinishSearch()",null);
+                                    }
+                                }, 60);
+                            });
+                            return true;
+                        }
+                        return super.performEditorAction(action);
+                    }
+                };
+            }
+        };
         setContentView(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -36,7 +64,7 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setFocusable(true); web.setFocusableInTouchMode(true);
         // Only the bundled, offline page can load here. The bridge exposes only an IME request.
-        if(!tv) web.addJavascriptInterface(new KeyboardBridge(), "CatalogKeyboard");
+        web.addJavascriptInterface(new KeyboardBridge(), "CatalogKeyboard");
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -77,18 +105,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void show() {
             runOnUiThread(() -> {
                 if(isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                final int request=++keyboardRequest;
                 web.requestFocus();
                 // Wait for Chromium to connect the focused HTML editor to Android's IME.
                 web.postDelayed(() -> {
-                    if(isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                    if(request!=keyboardRequest || isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
                     web.evaluateJavascript(
                         "document.activeElement && (document.activeElement.id==='q' || document.activeElement.id==='tq')",
                         result -> {
-                            if(!"true".equals(result) || isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
+                            if(request!=keyboardRequest || !"true".equals(result) || isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
                             InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
                             if(imm!=null) imm.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
                         });
                 }, 100);
+            });
+        }
+        @JavascriptInterface public void hide() {
+            runOnUiThread(() -> {
+                ++keyboardRequest;
+                if(isFinishing() || isDestroyed()) return;
+                InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(imm!=null) imm.hideSoftInputFromWindow(web.getWindowToken(),0);
             });
         }
     }

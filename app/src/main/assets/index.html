@@ -38,7 +38,11 @@ h2{font-size:22px;line-height:1.2;margin:0 0 8px;font-weight:600;text-wrap:balan
 .tabs button{flex:none;min-height:46px;padding:0 14px;border:0;background:none;color:var(--mut);font:inherit;font-size:16px;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red);font-weight:600}
 input[type=search],select{font:inherit;font-size:16px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
-#q{font-size:18px;min-height:56px}
+#q,#qRemote{font-size:18px;min-height:56px}
+.searchRemote{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.searchRemote.empty{color:var(--mut)}
+body.tv .searchRemote{min-height:58px;font-size:21px}
+.searchForm{margin:0}
 .info{font-size:14px;margin:10px 0 0}
 .seg{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.seg button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .list{list-style:none;margin:6px 0 10px;padding:0}
@@ -133,7 +137,7 @@ body.tv .tabs{padding:6px}
       <button role="tab" data-v="map">Beállítás</button>
     </nav>
     <div class="view" id="v-search">
-      <input id="q" type="search" inputmode="search" placeholder="Fájl vagy mappa neve…" autocomplete="off" enterkeyhint="search" aria-label="Keresés a fájlnevekben">
+      <form id="qForm" class="searchForm" role="search"><input id="q" type="search" inputmode="search" placeholder="Fájl vagy mappa neve…" autocomplete="off" enterkeyhint="search" aria-label="Keresés a fájlnevekben"><button type="button" class="searchRemote" id="qRemote" hidden aria-label="Keresés a fájlnevekben, OK a beíráshoz"></button></form>
       <div class="seg" id="qf" role="group" aria-label="Találatok szűrése"><button data-f="all" aria-pressed="true">Mind</button><button data-f="file" aria-pressed="false">Csak fájlok</button><button data-f="dir" aria-pressed="false">Csak mappák</button></div>
       <p id="qinfo" class="info mut"></p>
       <ul id="qres" class="list"></ul>
@@ -147,7 +151,7 @@ body.tv .tabs{padding:6px}
     </div>
     <div class="view" id="v-tables" hidden>
       <p class="info mut">Az adatbázis összes táblája nyers formában, ahogy az Archive System tárolja.</p>
-      <div class="row"><select id="tsel" aria-label="Tábla"></select><input id="tq" type="search" inputmode="search" enterkeyhint="search" placeholder="Szűrés a sorokban…" aria-label="Szűrés a sorokban"></div>
+      <div class="row"><select id="tsel" aria-label="Tábla"></select><form id="tqForm" class="searchForm" role="search"><input id="tq" type="search" inputmode="search" enterkeyhint="search" placeholder="Szűrés a sorokban…" aria-label="Szűrés a sorokban"><button type="button" class="searchRemote" id="tqRemote" hidden aria-label="Szűrés a sorokban, OK a beíráshoz"></button></form></div>
       <p id="tinfo" class="info mut"></p>
       <div class="scroll" tabindex="0" data-table-scroll aria-label="Táblázat, vízszintesen görgethető"><table id="tbl"></table></div>
       <button id="tmore" class="btn more" hidden>Mutass többet</button>
@@ -653,6 +657,8 @@ function chooseMap(S, stored) {
 
 /* views */
 function showView(v) {
+  const active = document.activeElement;
+  if ((active===$('q') && v!=='search') || (active===$('tq') && v!=='tables')) closeSearchEditor(active);
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.v === v));
   for (const el of document.querySelectorAll('.view')) el.hidden = el.id !== 'v-' + v;
   if (v === 'tables') renderTables();
@@ -738,7 +744,7 @@ $('fileInput').addEventListener('change',e=>{handleFile(e.target.files[0]);e.tar
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) handleFile(f); });
-$('app').querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'browse') browseTo({ type: 'top' }); else { showView(b.dataset.v); if(b.dataset.v==='search' && mobileAndroid) activateSearch($('q')); } });
+$('app').querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'browse') browseTo({ type: 'top' }); else { showView(b.dataset.v); if(b.dataset.v==='search'){if(isTVDevice)focusTV($('qRemote'));else if(mobileAndroid)activateSearch($('q'));} } });
 $('q').addEventListener('input', () => { clearTimeout(qtimer); qtimer = setTimeout(runSearch, 160); });
 $('qres').addEventListener('click', onListClick);
 $('qf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; qf = b.dataset.f; for (const x of $('qf').children) x.setAttribute('aria-pressed', String(x === b)); runSearch(); });
@@ -791,11 +797,13 @@ function upLevel(){
 $('backUp').addEventListener('click',upLevel);
 function back(){
   if(dialog.open){dialog.close();return true;}
+  const active=document.activeElement;
+  if(isTVDevice && (active===$('q')||active===$('tq'))){closeSearchEditor(active);focusTV($(active.id+'Remote'));return true;}
   const open=document.activeElement?.closest('li')?.querySelector('.it[aria-expanded="true"]');
   if(open){toggleDet(open);return true;}
   if(!$('v-browse').hidden&&!$('app').hidden&&upLevel())return true;
   if(!$('app').hidden&&!$('v-search').hidden){focusTV(document.querySelector('[data-v="search"]'));return false;}
-  if(!$('app').hidden){showView('search');focusTV(document.querySelector('[data-v="search"]'));return true;}
+  if(!$('app').hidden){showView('search');focusTV(isTVDevice?$('qRemote'):document.querySelector('[data-v="search"]'));return true;}
   return false;
 }
 window.catalogBack=back;
@@ -833,15 +841,57 @@ function setTV(v,save){
 setTV(television,false);
 $('tvToggle').addEventListener('click',()=>setTV(!television,true));
 
-// Mobilon a felhasználó érintésére fókuszáljuk a valódi HTML beviteli mezőt.
-// A helyi Android-híd külön is kéri a rendszer billentyűzetének megjelenítését.
-function activateSearch(input){
-  if(!mobileAndroid || input.closest('[hidden]'))return;
-  input.focus();
-  try{window.CatalogKeyboard?.show();}catch(e){}
+// A TV-n a fókuszálható keresősáv gomb, csak OK után lesz valódi szerkesztőmező.
+function updateSearchRemote(input){
+  const button=$(input.id+'Remote');
+  button.textContent=input.value || input.placeholder;
+  button.classList.toggle('empty',!input.value);
 }
+function requestKeyboard(show){
+  try{if(show)window.CatalogKeyboard?.show();else window.CatalogKeyboard?.hide();}catch(e){}
+}
+function activateSearch(input){
+  if(input.closest('.view')?.hidden || $('app').hidden)return;
+  if(isTVDevice){const proxy=$(input.id+'Remote');proxy.hidden=true;input.hidden=false;}
+  input.focus();
+  if(nativeAndroid)requestKeyboard(true);
+}
+function closeSearchEditor(input){
+  if(isTVDevice){
+    updateSearchRemote(input);
+    input.hidden=true;
+    $(input.id+'Remote').hidden=false;
+  }
+  input.blur();
+  if(nativeAndroid)requestKeyboard(false);
+}
+function finishSearch(input){
+  if(!input || input.hidden || input.closest('[hidden]') || !SNAP)return false;
+  clearTimeout(qtimer);
+  if(input.id==='q')runSearch();else{tshown=100;renderTables();}
+  closeSearchEditor(input);
+  if(isTVDevice){
+    const first=input.id==='q'?$('qres').querySelector('button'):$('tbl').querySelector('[data-record]');
+    focusTV(first || $(input.id+'Remote'));
+  }
+  return true;
+}
+window.catalogFinishSearch=()=>{
+  const active=document.activeElement;
+  return active===$('q')||active===$('tq')?finishSearch(active):false;
+};
 for(const input of [$('q'),$('tq')]){
-  input.addEventListener('click',()=>activateSearch(input));
+  const proxy=$(input.id+'Remote');
+  if(isTVDevice){input.hidden=true;proxy.hidden=false;updateSearchRemote(input);}
+  proxy.addEventListener('click',()=>activateSearch(input));
+  input.addEventListener('click',()=>{if(nativeAndroid)activateSearch(input);});
+  input.addEventListener('blur',()=>{
+    if(isTVDevice&&!input.hidden){input.hidden=true;updateSearchRemote(input);proxy.hidden=false;requestKeyboard(false);}
+  });
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();if(!e.repeat)finishSearch(input);}
+  });
+  $(input.id+'Form').addEventListener('submit',e=>{e.preventDefault();finishSearch(input);});
 }
 function options(){
   return [...(dialog.open?dialog:document).querySelectorAll('button:not([disabled]),input[type=search],select:not([disabled]),[data-record],[data-table-scroll]')].filter(el=>el.getClientRects().length&&!el.closest('[hidden]'));
@@ -851,6 +901,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'||e.key==='BrowserBack'||e.key==='GoBack'){if(back())e.preventDefault();return;}
   const key=e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key))return;
   const current=document.activeElement;
+  if(isTVDevice && key==='ArrowDown' && current?.dataset.v==='search' && !$('v-search').hidden){
+    e.preventDefault();focusTV($('qRemote').hidden?$('q'):$('qRemote'));return;
+  }
   // A zárt választómezőről iránygombbal tovább lehet lépni; OK nyitja a natív listát.
   const scrollBox=current?.closest('[data-table-scroll]');
   if(scrollBox&&['ArrowLeft','ArrowRight'].includes(key)&&scrollBox.scrollWidth>scrollBox.clientWidth){e.preventDefault();scrollBox.scrollBy({left:key==='ArrowLeft'?-220:220,behavior:'auto'});return;}
