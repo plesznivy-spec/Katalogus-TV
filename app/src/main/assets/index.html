@@ -783,7 +783,15 @@ $('tbl').addEventListener('click',e=>{const tr=e.target.closest('[data-record]')
 $('tbl').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-record]')){e.preventDefault();showRecord(e.target);}});
 $('recordClose').addEventListener('click',()=>dialog.close());
 dialog.addEventListener('close',()=>{if(recordReturn?.isConnected)recordReturn.focus();});
-function focusTV(el){if(tvEditor)return;if(el&&!el.hidden&&!el.disabled&&el.getClientRects().length){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'});}}
+function focusTV(el){
+  if(tvEditor)return;
+  if(el&&!el.hidden&&!el.disabled&&el.getClientRects().length){
+    el.focus({preventScroll:true});
+    // A fejléc gombjai fölött is van tartalom (cím, margó), ezért itt a teljes lap tetejére állunk.
+    if(remoteNavigation() && el.closest('header'))window.scrollTo(0,0);
+    else el.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
 function upLevel(){
   if(cur.type==='top')return false;
   const previous=cur;
@@ -977,7 +985,10 @@ document.addEventListener('keydown',e=>{
     const rank=primary+other*(overlap>0?.4:2.5)+(overlap>0?0:45);
     if(rank<score){score=rank;best=el;}
   }
-  e.preventDefault();if(best)focusTV(best);
+  e.preventDefault();
+  if(best)focusTV(best);
+  // Ha már nincs feljebb kijelölhető elem, a Fel gomb a maradék felső részt is előhozza.
+  else if(key==='ArrowUp' && !dialog.open)window.scrollTo(0,0);
 });
 // Restore focus when a paginated list or settings form redraws its controls.
 document.addEventListener('click',e=>{
