@@ -783,7 +783,7 @@ $('tbl').addEventListener('click',e=>{const tr=e.target.closest('[data-record]')
 $('tbl').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-record]')){e.preventDefault();showRecord(e.target);}});
 $('recordClose').addEventListener('click',()=>dialog.close());
 dialog.addEventListener('close',()=>{if(recordReturn?.isConnected)recordReturn.focus();});
-function focusTV(el){if(el&&!el.hidden&&!el.disabled&&el.getClientRects().length){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'});}}
+function focusTV(el){if(tvDialogField)return;if(el&&!el.hidden&&!el.disabled&&el.getClientRects().length){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'});}}
 function upLevel(){
   if(cur.type==='top')return false;
   const previous=cur;
@@ -841,7 +841,8 @@ function setTV(v,save){
 setTV(television,false);
 $('tvToggle').addEventListener('click',()=>setTV(!television,true));
 
-// A TV-n a fókuszálható keresősáv gomb, csak OK után lesz valódi szerkesztőmező.
+// A TV-n a keresősáv mindig fókuszálható gomb. A natív, modális ablakban történik a beírás.
+let tvDialogField=null;
 function updateSearchRemote(input){
   const button=$(input.id+'Remote');
   button.textContent=input.value || input.placeholder;
@@ -852,6 +853,13 @@ function requestKeyboard(show){
 }
 function activateSearch(input){
   if(input.closest('.view')?.hidden || $('app').hidden)return;
+  if(nativeAndroid && isTVDevice && typeof window.CatalogKeyboard?.editTvSearch==='function'){
+    if(tvDialogField)return;
+    focusTV($(input.id+'Remote'));
+    tvDialogField=input.id;
+    try{window.CatalogKeyboard.editTvSearch(input.id,input.value,darkMode);return;}
+    catch(e){tvDialogField=null;}
+  }
   if(isTVDevice){const proxy=$(input.id+'Remote');proxy.hidden=true;input.hidden=false;}
   input.focus();
   if(nativeAndroid)requestKeyboard(true);
@@ -876,6 +884,22 @@ function finishSearch(input){
   }
   return true;
 }
+// Only the matching native TV dialog can commit a search; cancellation preserves the old query.
+window.catalogTvSearchResult=(id,value,accepted)=>{
+  if(id!==tvDialogField || (id!=='q'&&id!=='tq'))return false;
+  tvDialogField=null;
+  const input=$(id);
+  if(!SNAP || $('app').hidden || input.closest('.view')?.hidden)return false;
+  if(accepted){
+    input.value=String(value??'');
+    clearTimeout(qtimer);
+    if(id==='q')runSearch();else{tshown=100;renderTables();}
+  }
+  updateSearchRemote(input);
+  const first=accepted?(id==='q'?$('qres').querySelector('button'):$('tbl').querySelector('[data-record]')):null;
+  focusTV(first || $(id+'Remote'));
+  return true;
+};
 window.catalogFinishSearch=()=>{
   const active=document.activeElement;
   return active===$('q')||active===$('tq')?finishSearch(active):false;
@@ -898,6 +922,7 @@ function options(){
 }
 document.addEventListener('keydown',e=>{
   if(!remoteNavigation())return;
+  if(tvDialogField){e.preventDefault();e.stopPropagation();return;}
   if(e.key==='Escape'||e.key==='BrowserBack'||e.key==='GoBack'){if(back())e.preventDefault();return;}
   const key=e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key))return;
   const current=document.activeElement;

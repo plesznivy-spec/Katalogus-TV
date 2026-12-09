@@ -10,6 +10,13 @@ import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowManager;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import org.json.JSONObject;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
@@ -24,6 +31,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pending;
     private boolean tv;
     private int keyboardRequest;
+    private AlertDialog tvSearchDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -102,6 +110,10 @@ public class MainActivity extends Activity {
     }
 
     public final class KeyboardBridge {
+        @JavascriptInterface public void editTvSearch(String field,String value,boolean dark) {
+            if(!tv || (!"q".equals(field) && !"tq".equals(field))) return;
+            runOnUiThread(() -> openTvSearch(field,value,dark));
+        }
         @JavascriptInterface public void show() {
             runOnUiThread(() -> {
                 if(isFinishing() || isDestroyed() || !web.hasWindowFocus()) return;
@@ -128,6 +140,76 @@ public class MainActivity extends Activity {
                 if(imm!=null) imm.hideSoftInputFromWindow(web.getWindowToken(),0);
             });
         }
+    }
+
+    // A native dialog owns the focus and its own input connection. No WebView keyboard
+    // callbacks or DOM focus changes can interrupt typing in this dialog.
+    private void openTvSearch(String field,String value,boolean dark) {
+        if(isFinishing() || isDestroyed() || tvSearchDialog!=null) return;
+        ++keyboardRequest;
+        String title="q".equals(field)?"Keresés a fájlnevekben":"Szűrés a táblázatban";
+        AlertDialog.Builder builder=new AlertDialog.Builder(this,dark
+            ?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
+        EditText editor=new EditText(builder.getContext());
+        editor.setSingleLine(true);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT);
+        editor.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        editor.setHint("Írd be a keresett szöveget");
+        editor.setText(value==null?"":value);
+        editor.setSelection(editor.length());
+        editor.setFocusableInTouchMode(true);
+        FrameLayout content=new FrameLayout(builder.getContext());
+        int pad=Math.round(24*getResources().getDisplayMetrics().density);
+        content.setPadding(pad,pad/2,pad,0);
+        content.addView(editor,new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        final String[] result={null}; // null means cancelled, an empty string is a valid search.
+        AlertDialog d=builder.setTitle(title).setView(content)
+            .setPositiveButton("Keresés",(dialog,which)->result[0]=editor.getText().toString())
+            .setNegativeButton("Mégse",(dialog,which)->{})
+            .create();
+        tvSearchDialog=d;
+        editor.setOnEditorActionListener((view,action,event)->{
+            boolean enter=event!=null && (event.getKeyCode()==KeyEvent.KEYCODE_ENTER
+                || event.getKeyCode()==KeyEvent.KEYCODE_NUMPAD_ENTER);
+            if(enter && event.getAction()!=KeyEvent.ACTION_UP) return true;
+            if(enter || action==EditorInfo.IME_ACTION_SEARCH || action==EditorInfo.IME_ACTION_DONE
+                || action==EditorInfo.IME_ACTION_GO || (event==null && action==EditorInfo.IME_ACTION_UNSPECIFIED)){
+                result[0]=editor.getText().toString();
+                InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(imm!=null)imm.hideSoftInputFromWindow(editor.getWindowToken(),0);
+                d.dismiss();
+                return true;
+            }
+            return false;
+        });
+        d.setOnDismissListener(dialog->{
+            tvSearchDialog=null;
+            if(isFinishing() || isDestroyed())return;
+            final String text=result[0];
+            web.post(()->{
+                if(isFinishing() || isDestroyed())return;
+                web.requestFocus();
+                web.evaluateJavascript("window.catalogTvSearchResult && window.catalogTvSearchResult("
+                    +JSONObject.quote(field)+","+JSONObject.quote(text==null?"":text)+","+(text!=null)+")",null);
+            });
+        });
+        d.setOnShowListener(dialog->{
+            editor.requestFocus();
+            editor.postDelayed(()->{
+                if(!d.isShowing() || !editor.hasFocus() || !editor.hasWindowFocus())return;
+                InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(imm!=null)imm.showSoftInput(editor,InputMethodManager.SHOW_IMPLICIT);
+            },150);
+        });
+        Window window=d.getWindow();
+        if(window!=null){
+            window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                |WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        d.show();
     }
 
     private WebResourceResponse denied(){
@@ -183,5 +265,8 @@ public class MainActivity extends Activity {
             if(!"true".equals(r))super.onBackPressed();
         });
     }
-    @Override protected void onDestroy(){finishPick(null);web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(tvSearchDialog!=null){tvSearchDialog.setOnDismissListener(null);tvSearchDialog.dismiss();tvSearchDialog=null;}
+        finishPick(null);web.destroy();super.onDestroy();
+    }
 }
