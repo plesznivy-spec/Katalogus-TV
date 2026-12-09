@@ -102,6 +102,45 @@ body.tv .tabs{padding:6px}
 #recordDialog::backdrop{background:rgba(0,0,0,.60)}
 #recordDialog .det{margin:12px 0;white-space:pre-wrap}
 #offlineStatus{font-size:13px;margin:6px 0 0}
+/* Távoli nézet: sűrűbb, kisebb megjelenítés; a távirányító kezelése nem változik. */
+body.compact{font-size:12px}
+body.compact .wrap{padding-left:max(3vw,12px);padding-right:max(3vw,12px)}
+body.compact header{padding:16px 0 12px}
+body.compact .head{gap:10px 14px}
+body.compact .ttl{gap:10px;flex-basis:320px}
+body.compact .ttl svg{width:34px;height:34px}
+body.compact h1{font-size:clamp(21px,3vw,27px)}
+body.compact h2{font-size:16px;margin-bottom:6px}
+body.compact #status,body.compact #offlineStatus{font-size:10px}
+body.compact .btn,body.compact .seg button{min-height:34px;font-size:12px;padding:0 12px}
+body.compact #tvToggle{min-height:34px}
+body.compact .tabs{margin:12px 0 10px}
+body.compact .tabs button{min-height:35px;font-size:12px;padding:0 10px}
+body.compact input[type=search],body.compact select,body.compact .searchRemote{min-height:36px;font-size:12px;padding:0 10px}
+body.compact #q,body.compact #qRemote{font-size:13px;min-height:40px}
+body.compact .seg{gap:6px;margin-top:8px}
+body.compact .info{font-size:11px;margin-top:7px}
+body.compact .list{margin:4px 0 8px}
+body.compact .it{min-height:40px;grid-template-columns:20px minmax(0,1fr) auto;gap:2px 8px;padding:6px 5px}
+body.compact .it>svg{width:16px;height:16px}
+body.compact .sub,body.compact .loc,body.compact .rt,body.compact .det,body.compact table{font-size:10.5px}
+body.compact .det{gap:2px 10px;margin-bottom:8px;padding:7px 9px}
+body.compact .det dt.sep{font-size:10px;margin-top:6px;padding-top:6px}
+body.compact .crumbs{font-size:11px}
+body.compact .crumbs button{min-height:30px;padding:5px 3px}
+body.compact .crumbs b{padding:5px 3px}
+body.compact .row{gap:7px}
+body.compact .scroll{margin-top:7px}
+body.compact th,body.compact td{padding:5px 7px;max-width:220px}
+body.compact .map{gap:12px;margin:10px 0}
+body.compact fieldset{padding:9px 10px 10px}
+body.compact fieldset label{font-size:11px;margin:7px 0 3px}
+body.compact .msg{font-size:11px;margin-top:10px;padding:8px 10px}
+body.compact .drop{margin:20px 0;padding:clamp(16px,4vw,32px)}
+body.compact .more{margin-bottom:22px}
+body.compact footer.wrap{font-size:10px;margin-top:26px;padding-top:12px;padding-bottom:22px}
+body.compact #recordDialog{padding:15px}
+
 </style>
 </head>
 <body>
@@ -117,7 +156,7 @@ body.tv .tabs{padding:6px}
         <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--soft)" stroke="var(--line)"/><circle cx="24" cy="24" r="16" fill="none" stroke="var(--blue)" stroke-width="1" opacity=".5"/><circle cx="24" cy="24" r="11" fill="none" stroke="var(--blue)" stroke-width="1" opacity=".35"/><path d="M24 2a22 22 0 0 1 19 11l-9.5 5.5A11 11 0 0 0 24 13z" fill="var(--red)" opacity=".85"/><circle cx="24" cy="24" r="5" fill="var(--bg)" stroke="var(--line)"/></svg>
         <div><h1>Lemezkatalógus</h1><p id="status" class="mut">Archive System katalógus böngészése</p></div>
       </div>
-      <button id="themeToggle" type="button" class="btn" aria-label="Sötét mód" aria-pressed="false">☀ Világos mód</button><button id="tvToggle" class="btn" aria-pressed="false">TV nézet</button><button id="upl" class="btn pri pick" hidden>Másik adatbázis megnyitása</button><button id="exitApp" type="button" class="btn" hidden>Kilépés</button>
+      <button id="themeToggle" type="button" class="btn" aria-label="Sötét mód" aria-pressed="false">☀ Világos mód</button><button id="tvToggle" type="button" class="btn">Nézet: TV</button><button id="upl" class="btn pri pick" hidden>Másik adatbázis megnyitása</button><button id="exitApp" type="button" class="btn" hidden>Kilépés</button>
     </div>
     <p id="msg" class="msg" role="status" aria-live="polite" hidden></p>
   </div>
@@ -835,19 +874,31 @@ const deviceParam = new URLSearchParams(location.search).get('tv');
 const nativeAndroid = deviceParam==='0' || deviceParam==='1';
 const isTVDevice = nativeAndroid ? deviceParam==='1' : /android tv|google tv|smart-tv|aft|shield/i.test(navigator.userAgent);
 const mobileAndroid = nativeAndroid && !isTVDevice;
-let television = isTVDevice;
-try { const stored=localStorage.getItem('lk-tv'); if(stored==='0'||stored==='1')television=stored==='1'; } catch(e) {}
-function remoteNavigation(){return nativeAndroid ? isTVDevice : television;}
-function setTV(v,save){
-  television=v;
-  document.body.classList.toggle('tv',v);
+const viewModes=['tv','normal','compact'];
+const viewLabels={tv:'TV',normal:'Normál',compact:'Távoli'};
+const viewStorage={tv:'1',normal:'0',compact:'2'};
+let viewMode = isTVDevice?'tv':'normal';
+try {
+  const stored=localStorage.getItem('lk-tv');
+  const saved=viewModes.find(v=>viewStorage[v]===stored);
+  if(saved)viewMode=saved;
+} catch(e) {}
+function remoteNavigation(){return nativeAndroid ? isTVDevice : viewMode==='tv'||(viewMode==='compact'&&isTVDevice);}
+function setViewMode(v,save){
+  if(!viewModes.includes(v))return;
+  viewMode=v;
+  document.body.classList.toggle('tv',v==='tv');
+  document.body.classList.toggle('compact',v==='compact');
   document.body.classList.toggle('remote',remoteNavigation());
-  $('tvToggle').setAttribute('aria-pressed',String(v));
-  $('tvToggle').textContent=v?'TV nézet: be':'TV nézet: ki';
-  if(save){try{localStorage.setItem('lk-tv',v?'1':'0');}catch(e){}}
+  const btn=$('tvToggle');
+  const next=viewModes[(viewModes.indexOf(v)+1)%viewModes.length];
+  btn.textContent='Nézet: '+viewLabels[v];
+  btn.title='Váltás: '+viewLabels[next]+' nézet';
+  btn.setAttribute('aria-label','Jelenlegi nézet: '+viewLabels[v]+'. '+btn.title);
+  if(save){try{localStorage.setItem('lk-tv',viewStorage[v]);}catch(e){}}
 }
-setTV(television,false);
-$('tvToggle').addEventListener('click',()=>setTV(!television,true));
+setViewMode(viewMode,false);
+$('tvToggle').addEventListener('click',()=>setViewMode(viewModes[(viewModes.indexOf(viewMode)+1)%viewModes.length],true));
 
 // A TV-s gomb és a valódi szerkesztő ugyanazon a keresősávon váltja egymást.
 let tvEditor=null;
