@@ -12,7 +12,7 @@
    COLOUR and TYPE: white / night #0f1217, ink #10131a, prussian blue for folders, carmine for the one action; Literata throughout
    LAYOUT: one column up to 980px, title row with status and upload, tabs, then the list */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e9ecf2);--mut:light-dark(#5a6170,#9ba4b4);--line:light-dark(#e3e6ec,#262c37);--soft:light-dark(#f3f5f8,#171c25);--blue:light-dark(#0b4f8a,#86b8ea);--red:light-dark(#c1121f,#ff6f6f);--ok:light-dark(#1d6b3a,#86d6a1)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif;overflow-x:clip;font-variant-numeric:tabular-nums}
@@ -79,6 +79,9 @@ footer.wrap{border-top:1px solid var(--line);margin-top:36px;padding-top:16px;pa
  :root{--bg:#fff;--ink:#10131a;--mut:#5a6170;--line:#e3e6ec;--soft:#f3f5f8;--blue:#0b4f8a;--red:#c1121f;--ok:#1d6b3a}
  @media(prefers-color-scheme:dark){:root{--bg:#0f1217;--ink:#e9ecf2;--mut:#9ba4b4;--line:#262c37;--soft:#171c25;--blue:#86b8ea;--red:#ff6f6f;--ok:#86d6a1}}
 }
+/* A kézi választás a régi WebView-kban is felülírja a rendszertémát. */
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--ink:#10131a;--mut:#5a6170;--line:#e3e6ec;--soft:#f3f5f8;--blue:#0b4f8a;--red:#c1121f;--ok:#1d6b3a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1217;--ink:#e9ecf2;--mut:#9ba4b4;--line:#262c37;--soft:#171c25;--blue:#86b8ea;--red:#ff6f6f;--ok:#86d6a1}
 body.tv .wrap{max-width:1500px;padding:0 5vw}
 body.tv{font-family:Arial,sans-serif;font-size:23px}
 body.tv .it{min-height:72px;padding:12px;gap:8px 16px}
@@ -110,7 +113,7 @@ body.tv .tabs{padding:6px}
         <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--soft)" stroke="var(--line)"/><circle cx="24" cy="24" r="16" fill="none" stroke="var(--blue)" stroke-width="1" opacity=".5"/><circle cx="24" cy="24" r="11" fill="none" stroke="var(--blue)" stroke-width="1" opacity=".35"/><path d="M24 2a22 22 0 0 1 19 11l-9.5 5.5A11 11 0 0 0 24 13z" fill="var(--red)" opacity=".85"/><circle cx="24" cy="24" r="5" fill="var(--bg)" stroke="var(--line)"/></svg>
         <div><h1>Lemezkatalógus</h1><p id="status" class="mut">Archive System katalógus böngészése</p></div>
       </div>
-      <button id="tvToggle" class="btn" aria-pressed="false">TV nézet</button><button id="upl" class="btn pri pick" hidden>Másik adatbázis megnyitása</button>
+      <button id="themeToggle" type="button" class="btn" aria-label="Sötét mód" aria-pressed="false">☀ Világos mód</button><button id="tvToggle" class="btn" aria-pressed="false">TV nézet</button><button id="upl" class="btn pri pick" hidden>Másik adatbázis megnyitása</button>
     </div>
     <p id="msg" class="msg" role="status" aria-live="polite" hidden></p>
   </div>
@@ -796,6 +799,21 @@ function back(){
   return false;
 }
 window.catalogBack=back;
+// A megjelenítés független a betöltött adatbázistól.
+const themeButton=$('themeToggle');
+let darkMode=false;
+try { darkMode=window.matchMedia('(prefers-color-scheme: dark)').matches; } catch(e) {}
+try { const saved=localStorage.getItem('lk-theme'); if(saved==='light'||saved==='dark')darkMode=saved==='dark'; } catch(e) {}
+function applyTheme(dark,save){
+  darkMode=dark;
+  document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+  themeButton.setAttribute('aria-pressed',String(dark));
+  themeButton.textContent=dark?'☾ Sötét mód':'☀ Világos mód';
+  themeButton.title=dark?'Váltás világos módra':'Váltás sötét módra';
+  if(save){try{localStorage.setItem('lk-theme',dark?'dark':'light');}catch(e){}}
+}
+applyTheme(darkMode,false);
+themeButton.addEventListener('click',()=>applyTheme(!darkMode,true));
 let television = /android tv|google tv|smart-tv|aft|shield/i.test(navigator.userAgent)||new URLSearchParams(location.search).get('tv')==='1';
 try{if(localStorage.getItem('lk-tv')!==null&&!new URLSearchParams(location.search).has('tv'))television=localStorage.getItem('lk-tv')==='1';}catch(e){}
 function setTV(v){television=v;document.body.classList.toggle('tv',v);$('tvToggle').setAttribute('aria-pressed',String(v));$('tvToggle').textContent=v?'TV nézet: be':'TV nézet';try{localStorage.setItem('lk-tv',v?'1':'0');}catch(e){}}
